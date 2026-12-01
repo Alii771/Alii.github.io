@@ -1,11 +1,2427 @@
 <!DOCTYPE html>
-<html>
+<html lang="zh-CN">
 <head>
-  <meta charset="utf-8">
-  <title>我的主页</title>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#06070a" />
+  <meta name="description" content="陈佳泽 (Alii) 的个人数字实验室 — 探索交互、前端工程与克制的数字造物。" />
+  <title>陈佳泽 Alii — Personal Lab</title>
+
+  <!-- Optional web fonts with graceful system fallback -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&family=JetBrains+Mono:wght@400;500&family=Noto+Sans+SC:wght@300;400;500;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
+
+  <!-- Pinned import map for Three.js background only -->
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js"
+      }
+    }
+  </script>
+
+  <style>
+    /* ==========================================================================
+       1. Design Tokens & Base Reset
+       ========================================================================== */
+    :root {
+      --bg-room: #06070a;
+      --glass-surface: rgba(255, 255, 255, 0.035);
+      --glass-fallback: rgba(14, 15, 20, 0.86);
+      --glass-card: rgba(255, 255, 255, 0.02);
+      --glass-card-hover: rgba(255, 255, 255, 0.038);
+
+      --border-subtle: rgba(255, 255, 255, 0.08);
+      --border-rim-top: rgba(255, 255, 255, 0.13);
+
+      --text-primary: #e9e9ee;
+      --text-secondary: #a2a5b2;
+      --text-muted: #6a6c78;
+
+      /* Cold light used strictly for focus states */
+      --focus-cold: #7fa8ff;
+
+      /* One warm accent used in exactly ONE place on the entire site */
+      --accent-warm: #ff9f6e;
+
+      --font-display: "Space Grotesk", "Inter", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", system-ui, sans-serif;
+      --font-sans: "Inter", "Noto Sans SC", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", system-ui, -apple-system, sans-serif;
+      --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+      --radius-panel: 16px;
+      --radius-card: 12px;
+      --radius-pill: 999px;
+      --ease-slow: cubic-bezier(0.16, 1, 0.3, 1);
+      --dur-motion: 620ms;
+      --dur-hover: 540ms;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html,
+    body {
+      height: 100%;
+      width: 100%;
+      background-color: var(--bg-room);
+      color: var(--text-primary);
+      font-family: var(--font-sans);
+      font-size: 15px;
+      line-height: 1.8;
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+      text-rendering: optimizeLegibility;
+      overflow: hidden;
+    }
+
+    ::selection {
+      background: rgba(233, 233, 238, 0.16);
+      color: var(--text-primary);
+    }
+
+    a {
+      color: inherit;
+      text-decoration: none;
+    }
+
+    button {
+      font: inherit;
+      color: inherit;
+      background: none;
+      border: none;
+      cursor: pointer;
+    }
+
+    :focus-visible {
+      outline: 1.5px solid var(--focus-cold);
+      outline-offset: 3px;
+      border-radius: 6px;
+    }
+
+    /* Skip Link for Keyboard Accessibility */
+    .skip-link {
+      position: fixed;
+      top: -100px;
+      left: 1.25rem;
+      z-index: 9999;
+      padding: 0.65rem 1.1rem;
+      background: var(--text-primary);
+      color: var(--bg-room);
+      font-family: var(--font-mono);
+      font-size: 11px;
+      letter-spacing: 0.25em;
+      text-transform: uppercase;
+      font-weight: 500;
+      border-radius: var(--radius-pill);
+    }
+
+    .skip-link:focus {
+      top: 1.25rem;
+    }
+
+    .sr-only {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      margin: -1px;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+      white-space: nowrap;
+      border: 0;
+    }
+
+    /* ==========================================================================
+       2. Deep Room Backdrop (Volumetric Shader, Parallax Layers, Mouse Light, Grain)
+       ========================================================================== */
+    #room-canvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 0;
+      pointer-events: none;
+      display: block;
+      background: radial-gradient(ellipse 80% 70% at 50% 45%, #0a0c12 0%, var(--bg-room) 72%);
+    }
+
+    .bg-grid {
+      position: fixed;
+      inset: -48px;
+      z-index: 1;
+      pointer-events: none;
+      background-image:
+        linear-gradient(to right, rgba(233, 233, 238, 0.03) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(233, 233, 238, 0.03) 1px, transparent 1px);
+      background-size: 72px 72px;
+      will-change: transform;
+    }
+
+    .bg-vignette {
+      position: fixed;
+      inset: -48px;
+      z-index: 2;
+      pointer-events: none;
+      background: radial-gradient(
+        ellipse 72% 68% at 50% 48%,
+        transparent 24%,
+        rgba(4, 5, 8, 0.72) 78%,
+        rgba(3, 4, 7, 0.92) 100%
+      );
+      will-change: transform;
+    }
+
+    /* Single mouse-following scene light (~50vmin radius, reveals surface quietly) */
+    .scene-light {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100vmin;
+      height: 100vmin;
+      z-index: 3;
+      pointer-events: none;
+      border-radius: 50%;
+      background: radial-gradient(
+        circle closest-side,
+        rgba(233, 233, 238, 0.042) 0%,
+        rgba(233, 233, 238, 0.018) 46%,
+        rgba(233, 233, 238, 0) 100%
+      );
+      opacity: 0;
+      will-change: transform, opacity;
+      transition: opacity 700ms var(--ease-slow);
+    }
+
+    .scene-light.is-lit {
+      opacity: 1;
+    }
+
+    /* Whole-page fine film grain at 2.5% opacity */
+    .bg-grain {
+      position: fixed;
+      inset: 0;
+      z-index: 950;
+      pointer-events: none;
+      opacity: 0.025;
+      background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 160 160' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.92' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23g)'/%3E%3C/svg%3E");
+      background-repeat: repeat;
+      background-size: 160px 160px;
+    }
+
+    .room-stage {
+      position: fixed;
+      inset: 0;
+      z-index: 4;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 2.5rem clamp(1.5rem, 5vw, 4rem) 8rem;
+      pointer-events: none;
+      transition: opacity var(--dur-motion) var(--ease-slow);
+    }
+
+    body.has-open-panels .room-stage {
+      opacity: 0.28;
+    }
+
+    .room-anchor {
+      width: 100%;
+      max-width: 780px;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+    }
+
+    .room-eyebrow {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.7rem;
+      padding: 0.42rem 0.95rem;
+      margin-bottom: 2.25rem;
+      border-radius: var(--radius-pill);
+      border: 1px solid var(--border-subtle);
+      background: rgba(255, 255, 255, 0.02);
+      font-family: var(--font-mono);
+      font-size: 11px;
+      letter-spacing: 0.25em;
+      text-transform: uppercase;
+      color: var(--text-muted);
+    }
+
+    /* The single warm accent used in exactly ONE place on the entire site */
+    .room-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--accent-warm);
+      flex-shrink: 0;
+    }
+
+    .room-title {
+      font-family: var(--font-display);
+      font-size: clamp(40px, 7vw, 96px);
+      font-weight: 600;
+      line-height: 1.03;
+      letter-spacing: -0.05em;
+      margin-bottom: 1.4rem;
+      color: var(--text-primary);
+    }
+
+    .room-title .en-accent {
+      display: inline-block;
+      margin-left: 0.18em;
+      font-weight: 400;
+      color: var(--text-secondary);
+    }
+
+    .room-tagline {
+      display: flex;
+      align-items: center;
+      gap: 0.65rem;
+      margin-bottom: 1.5rem;
+      font-family: var(--font-mono);
+      font-size: 15px;
+      line-height: 1.8;
+      color: var(--text-secondary);
+    }
+
+    .tagline-prefix {
+      color: var(--text-muted);
+      user-select: none;
+    }
+
+    .room-lead {
+      max-width: 60ch;
+      font-size: 15px;
+      line-height: 1.8;
+      color: var(--text-secondary);
+      font-weight: 300;
+      margin-bottom: 2.75rem;
+    }
+
+    .room-lead strong {
+      color: var(--text-primary);
+      font-weight: 500;
+    }
+
+    .room-meta {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 1rem 2.25rem;
+      padding-top: 1.5rem;
+      border-top: 1px solid var(--border-subtle);
+      width: 100%;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      letter-spacing: 0.25em;
+      text-transform: uppercase;
+      color: var(--text-muted);
+    }
+
+    .room-meta span strong {
+      color: var(--text-secondary);
+      font-weight: 500;
+    }
+
+    /* ==========================================================================
+       3. Spatial Desktop & Floating Glass Panels
+       ========================================================================== */
+    .desktop-layer {
+      position: fixed;
+      inset: 0;
+      z-index: 10;
+      pointer-events: none;
+    }
+
+    .glass-panel {
+      --shadow-x: 0px;
+      --shadow-y: 28px;
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: min(660px, calc(100vw - 3rem));
+      max-height: calc(100dvh - 8.5rem);
+      display: flex;
+      flex-direction: column;
+      border-radius: var(--radius-panel);
+      border: 1px solid var(--border-subtle);
+      background: var(--glass-fallback);
+      box-shadow:
+        var(--shadow-x) var(--shadow-y) 86px -14px rgba(3, 4, 7, 0.72),
+        calc(var(--shadow-x) * 0.4) calc(var(--shadow-y) * 0.4) 30px -8px rgba(4, 5, 9, 0.48),
+        inset 0 1px 0 var(--border-rim-top);
+      pointer-events: auto;
+      transform-origin: center center;
+      will-change: transform, opacity;
+      transition: opacity var(--dur-motion) var(--ease-slow);
+    }
+
+    /* Backdrop filter is capped by JS (.use-backdrop) to at most 3 elements at once */
+    .glass-panel.use-backdrop {
+      background: var(--glass-surface);
+      backdrop-filter: blur(24px) saturate(120%);
+      -webkit-backdrop-filter: blur(24px) saturate(120%);
+    }
+
+    .glass-panel[hidden] {
+      display: none;
+    }
+
+    .glass-panel.is-closing {
+      pointer-events: none;
+    }
+
+    .glass-panel.is-animating {
+      transition: none;
+    }
+
+    .glass-panel.is-focused {
+      border-color: rgba(127, 168, 255, 0.34);
+      box-shadow:
+        var(--shadow-x) var(--shadow-y) 96px -12px rgba(3, 4, 7, 0.78),
+        calc(var(--shadow-x) * 0.42) calc(var(--shadow-y) * 0.42) 32px -8px rgba(4, 5, 9, 0.52),
+        inset 0 1px 0 rgba(127, 168, 255, 0.28);
+      filter: none;
+      opacity: 1;
+    }
+
+    .glass-panel.is-focused.use-backdrop {
+      backdrop-filter: blur(18px) saturate(120%);
+      -webkit-backdrop-filter: blur(18px) saturate(120%);
+    }
+
+    .glass-panel.is-unfocused {
+      filter: blur(3px) saturate(80%);
+      opacity: 0.72;
+    }
+
+    .panel-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1.25rem;
+      padding: 1.15rem 1.75rem;
+      border-bottom: 1px solid var(--border-subtle);
+      cursor: grab;
+      user-select: none;
+      touch-action: none;
+      flex-shrink: 0;
+    }
+
+    .glass-panel.is-dragging .panel-header {
+      cursor: grabbing;
+    }
+
+    .panel-title-group {
+      display: flex;
+      align-items: baseline;
+      gap: 0.9rem;
+      min-width: 0;
+    }
+
+    .panel-index {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      letter-spacing: 0.25em;
+      text-transform: uppercase;
+      color: var(--text-muted);
+      flex-shrink: 0;
+    }
+
+    .panel-title {
+      font-family: var(--font-display);
+      font-size: 1rem;
+      font-weight: 500;
+      color: var(--text-primary);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .panel-close {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 30px;
+      height: 30px;
+      border-radius: 8px;
+      border: 1px solid transparent;
+      color: var(--text-muted);
+      font-family: var(--font-mono);
+      font-size: 1rem;
+      line-height: 1;
+      transition: transform var(--dur-hover) var(--ease-slow), opacity var(--dur-hover) var(--ease-slow);
+      flex-shrink: 0;
+    }
+
+    .panel-close:hover {
+      color: var(--text-primary);
+      border-color: var(--border-subtle);
+      transform: translate3d(0, -3px, 0);
+    }
+
+    .panel-body {
+      padding: 2rem 2rem 2.25rem;
+      overflow-y: auto;
+      overscroll-behavior: contain;
+      scrollbar-width: thin;
+      scrollbar-color: rgba(233, 233, 238, 0.14) transparent;
+    }
+
+    .panel-heading {
+      font-family: var(--font-display);
+      font-size: clamp(40px, 7vw, 96px);
+      font-weight: 600;
+      letter-spacing: -0.05em;
+      line-height: 1.05;
+      margin-bottom: 1rem;
+      color: var(--text-primary);
+    }
+
+    .panel-heading span {
+      display: block;
+      font-size: 15px;
+      letter-spacing: 0;
+      line-height: 1.8;
+      color: var(--text-muted);
+      font-weight: 400;
+      margin-top: 0.45rem;
+    }
+
+    .panel-intro {
+      max-width: 60ch;
+      color: var(--text-secondary);
+      font-size: 15px;
+      line-height: 1.8;
+      font-weight: 300;
+      margin-bottom: 2rem;
+    }
+
+    /* ==========================================================================
+       4. Panel Interiors (About, Lab, Now, Contact)
+       ========================================================================== */
+    /* About */
+    .about-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 2rem;
+    }
+
+    .about-prose {
+      display: flex;
+      flex-direction: column;
+      gap: 1.25rem;
+      max-width: 60ch;
+      font-size: 15px;
+      line-height: 1.8;
+      color: var(--text-secondary);
+      font-weight: 300;
+    }
+
+    .about-prose p strong {
+      color: var(--text-primary);
+      font-weight: 500;
+    }
+
+    .notebook-card {
+      padding: 1.5rem 1.65rem;
+      border-radius: var(--radius-card);
+      border: 1px solid var(--border-subtle);
+      background: var(--glass-card);
+    }
+
+    .notebook-title {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      letter-spacing: 0.25em;
+      text-transform: uppercase;
+      color: var(--text-muted);
+      margin-bottom: 1.2rem;
+    }
+
+    .spec-list {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 0.9rem;
+    }
+
+    .spec-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 1.25rem;
+      padding-bottom: 0.85rem;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+      font-size: 15px;
+      line-height: 1.8;
+    }
+
+    .spec-item:last-child {
+      padding-bottom: 0;
+      border-bottom: none;
+    }
+
+    .spec-key {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      letter-spacing: 0.25em;
+      text-transform: uppercase;
+      color: var(--text-muted);
+    }
+
+    .spec-val {
+      text-align: right;
+      color: var(--text-primary);
+    }
+
+    /* Lab */
+    .lab-panel {
+      width: min(760px, calc(100vw - 3rem));
+    }
+
+    .lab-list {
+      display: flex;
+      flex-direction: column;
+      gap: 1.25rem;
+    }
+
+    .exp-card {
+      padding: 1.5rem 1.65rem;
+      border-radius: var(--radius-card);
+      border: 1px solid var(--border-subtle);
+      background: var(--glass-card);
+    }
+
+    .exp-card:hover {
+      border-color: rgba(255, 255, 255, 0.14);
+      background: var(--glass-card-hover);
+    }
+
+    .card-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.85rem;
+      margin-bottom: 1rem;
+    }
+
+    .exp-id {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      letter-spacing: 0.25em;
+      text-transform: uppercase;
+      color: var(--text-muted);
+    }
+
+    .status-badge {
+      display: inline-flex;
+      align-items: center;
+      padding: 0.22rem 0.72rem;
+      border-radius: var(--radius-pill);
+      border: 1px solid var(--border-subtle);
+      background: rgba(255, 255, 255, 0.025);
+      font-family: var(--font-mono);
+      font-size: 11px;
+      letter-spacing: 0.25em;
+      text-transform: uppercase;
+      color: var(--text-muted);
+    }
+
+    .card-title {
+      font-family: var(--font-display);
+      font-size: 1.15rem;
+      font-weight: 600;
+      letter-spacing: -0.02em;
+      margin-bottom: 0.3rem;
+      color: var(--text-primary);
+    }
+
+    .card-subtitle {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      letter-spacing: 0.25em;
+      text-transform: uppercase;
+      color: var(--text-muted);
+      margin-bottom: 0.9rem;
+    }
+
+    .card-desc {
+      max-width: 60ch;
+      font-size: 15px;
+      line-height: 1.8;
+      color: var(--text-secondary);
+      font-weight: 300;
+    }
+
+    .card-footer {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.55rem;
+      margin-top: 1.2rem;
+      padding-top: 1rem;
+      border-top: 1px solid rgba(255, 255, 255, 0.06);
+    }
+
+    .tag {
+      padding: 0.24rem 0.65rem;
+      border-radius: 5px;
+      background: rgba(255, 255, 255, 0.03);
+      font-family: var(--font-mono);
+      font-size: 11px;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: var(--text-muted);
+    }
+
+    /* Now */
+    .now-list {
+      display: flex;
+      flex-direction: column;
+      border-top: 1px solid var(--border-subtle);
+    }
+
+    .now-row {
+      display: grid;
+      grid-template-columns: 164px 1fr;
+      gap: 0.75rem 1.75rem;
+      padding-block: 1.5rem;
+      border-bottom: 1px solid var(--border-subtle);
+      align-items: baseline;
+    }
+
+    .now-label {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      letter-spacing: 0.25em;
+      color: var(--text-muted);
+      text-transform: uppercase;
+    }
+
+    .now-content {
+      max-width: 60ch;
+      font-size: 15px;
+      line-height: 1.8;
+      color: var(--text-secondary);
+      font-weight: 300;
+    }
+
+    .now-content strong {
+      color: var(--text-primary);
+      font-weight: 500;
+    }
+
+    .now-content code,
+    .panel-intro code {
+      font-family: var(--font-mono);
+      font-size: 0.86em;
+      color: var(--text-primary);
+      padding: 0.12em 0.42em;
+      border-radius: 4px;
+      background: rgba(255, 255, 255, 0.05);
+    }
+
+    /* Contact */
+    .contact-panel {
+      width: min(580px, calc(100vw - 3rem));
+    }
+
+    .contact-actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.9rem;
+      margin-top: 1.75rem;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.55rem;
+      padding: 0.8rem 1.45rem;
+      border-radius: var(--radius-pill);
+      font-size: 15px;
+      line-height: 1.4;
+      font-weight: 500;
+      border: 1px solid var(--border-subtle);
+      transition: transform var(--dur-hover) var(--ease-slow), opacity var(--dur-hover) var(--ease-slow);
+    }
+
+    .btn-primary {
+      background: rgba(255, 255, 255, 0.06);
+      border-color: rgba(255, 255, 255, 0.14);
+      color: var(--text-primary);
+    }
+
+    .btn-primary:hover {
+      border-color: rgba(255, 255, 255, 0.28);
+      transform: translate3d(0, -3px, 0);
+    }
+
+    .btn-ghost {
+      background: var(--glass-card);
+      border-color: var(--border-subtle);
+      color: var(--text-secondary);
+    }
+
+    .btn-ghost:hover {
+      color: var(--text-primary);
+      border-color: rgba(255, 255, 255, 0.22);
+      transform: translate3d(0, -3px, 0);
+    }
+
+    .copy-feedback {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      letter-spacing: 0.25em;
+      text-transform: uppercase;
+      color: var(--text-muted);
+      min-height: 1.5em;
+      margin-top: 1.1rem;
+    }
+
+    .panel-footnote {
+      margin-top: 2rem;
+      padding-top: 1.25rem;
+      border-top: 1px solid var(--border-subtle);
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 0.75rem 1.25rem;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      letter-spacing: 0.25em;
+      text-transform: uppercase;
+      color: var(--text-muted);
+    }
+
+    /* ==========================================================================
+       5. Bottom-Center Launcher (No backdrop-filter to stay <= 3 elements total)
+       ========================================================================== */
+    .launcher-dock {
+      position: fixed;
+      bottom: 1.75rem;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 900;
+      display: flex;
+      align-items: center;
+      gap: 0.35rem;
+      padding: 0.42rem;
+      border-radius: var(--radius-pill);
+      border: 1px solid var(--border-subtle);
+      background: rgba(12, 13, 18, 0.92);
+      box-shadow:
+        0 20px 54px rgba(3, 4, 7, 0.68),
+        inset 0 1px 0 var(--border-rim-top);
+    }
+
+    .launcher-item {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      gap: 0.6rem;
+      padding: 0.58rem 1.15rem;
+      border-radius: var(--radius-pill);
+      border: 1px solid transparent;
+      font-family: var(--font-mono);
+      font-size: 0.8rem;
+      letter-spacing: 0.04em;
+      color: var(--text-secondary);
+      transition: transform var(--dur-hover) var(--ease-slow), opacity var(--dur-hover) var(--ease-slow);
+    }
+
+    .launcher-item:hover {
+      color: var(--text-primary);
+      border-color: var(--border-subtle);
+      transform: translate3d(0, -3px, 0);
+    }
+
+    .launcher-item.is-open {
+      color: var(--text-primary);
+    }
+
+    .launcher-item.is-active {
+      background: rgba(255, 255, 255, 0.06);
+      border-color: rgba(255, 255, 255, 0.14);
+      color: var(--text-primary);
+    }
+
+    .launcher-key {
+      font-size: 11px;
+      letter-spacing: 0.25em;
+      text-transform: uppercase;
+      color: var(--text-muted);
+    }
+
+    .launcher-zh {
+      display: none;
+      font-family: var(--font-sans);
+      font-size: 0.78rem;
+      color: var(--text-muted);
+    }
+
+    .launcher-dot {
+      width: 4px;
+      height: 4px;
+      border-radius: 50%;
+      background: transparent;
+    }
+
+    .launcher-item.is-open .launcher-dot {
+      background: var(--text-muted);
+    }
+
+    .launcher-item.is-active .launcher-dot {
+      background: var(--text-primary);
+    }
+
+    /* ==========================================================================
+       6. Mobile Responsive Mode (<= 720px: Full-Width List + Bottom Sheets)
+       ========================================================================== */
+    @media (max-width: 720px) {
+      .room-stage {
+        align-items: flex-start;
+        padding: 2.75rem 1.5rem 15rem;
+        overflow-y: auto;
+      }
+
+      .scene-light {
+        display: none;
+      }
+
+      .launcher-dock {
+        left: 0;
+        right: 0;
+        bottom: 0;
+        transform: none;
+        width: 100%;
+        flex-direction: column;
+        align-items: stretch;
+        gap: 0;
+        padding: 0.25rem 0 env(safe-area-inset-bottom, 0.25rem);
+        border-radius: 16px 16px 0 0;
+        border-left: none;
+        border-right: none;
+        border-bottom: none;
+      }
+
+      .launcher-item {
+        width: 100%;
+        justify-content: space-between;
+        border-radius: 0;
+        padding: 0.9rem 1.4rem;
+        border: none;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+      }
+
+      .launcher-item:hover {
+        transform: none;
+      }
+
+      .launcher-item:last-child {
+        border-bottom: none;
+      }
+
+      .launcher-zh {
+        display: inline;
+        margin-left: auto;
+        margin-right: 0.75rem;
+      }
+
+      .glass-panel,
+      .lab-panel,
+      .contact-panel {
+        inset: 0;
+        width: 100%;
+        height: 100dvh;
+        max-height: 100dvh;
+        border-radius: 0;
+        border: none;
+        filter: none !important;
+        opacity: 1;
+      }
+
+      .glass-panel.is-unfocused {
+        filter: none;
+        opacity: 1;
+      }
+
+      .panel-header {
+        cursor: default;
+        touch-action: auto;
+        padding: 1.15rem 1.35rem;
+      }
+
+      .panel-body {
+        padding: 1.5rem 1.35rem 2.75rem;
+      }
+
+      .now-row {
+        grid-template-columns: 1fr;
+        gap: 0.45rem;
+      }
+    }
+
+    /* ==========================================================================
+       7. Reduced Motion Support (120ms Crossfade, No Drag Inertia)
+       ========================================================================== */
+    @media (prefers-reduced-motion: reduce) {
+      .room-stage,
+      .scene-light,
+      .launcher-item,
+      .panel-close,
+      .btn,
+      .glass-panel {
+        transition: opacity 120ms linear !important;
+      }
+
+      .launcher-item:hover,
+      .panel-close:hover,
+      .btn:hover {
+        transform: none !important;
+      }
+    }
+  </style>
 </head>
 <body>
-  <h1>你好，这是我的第一个网站！</h1>
-  <p>本站由 GitHub Pages 免费托管。</p >
+  <a class="skip-link" href="#launcher">跳至空间启动器 / Skip to launcher</a>
+
+  <!-- Three.js Volumetric Fog Shader + Parallax Layers + Single Mouse Light -->
+  <canvas id="room-canvas" aria-hidden="true"></canvas>
+  <div class="bg-grid" id="bg-grid" aria-hidden="true"></div>
+  <div class="bg-vignette" id="bg-vignette" aria-hidden="true"></div>
+  <div class="scene-light" id="scene-light" aria-hidden="true"></div>
+  <div class="bg-grain" aria-hidden="true"></div>
+
+  <!-- Quiet Room Identity Backdrop -->
+  <header class="room-stage" aria-label="实验室身份信息">
+    <div class="room-anchor">
+      <div class="room-eyebrow">
+        <span class="room-dot" aria-hidden="true"></span>
+        <span>Personal Digital Lab · 个人数字实验室</span>
+      </div>
+
+      <h1 class="room-title">
+        陈佳泽<span class="en-accent">Alii</span>
+      </h1>
+
+      <div class="room-tagline">
+        <span class="tagline-prefix" aria-hidden="true">&gt;_</span>
+        <span>在代码与像素之间搭一个诚实的实验室</span>
+      </div>
+
+      <p class="room-lead">
+        这里不是一份包装精美的作品集，而是我的个人实验台。<strong>Keep it honest, small, and curious.</strong> 我在这里记录正在搭建的交互原型、前端试验，以及对数字产品手感的持续探索。
+      </p>
+
+      <div class="room-meta">
+        <span><strong>MODE</strong> // Sandbox &amp; Prototypes</span>
+        <span><strong>STACK</strong> // HTML · CSS · JS · Three.js</span>
+        <span><strong>STATUS</strong> // 3 Experiments In progress</span>
+      </div>
+    </div>
+  </header>
+
+  <!-- Spatial Desktop Layer (Floating Glass Panels) -->
+  <main class="desktop-layer" id="desktop-layer" aria-label="空间桌面面板">
+    <!-- Panel 1: About -->
+    <section
+      class="glass-panel"
+      id="panel-about"
+      data-panel="about"
+      role="dialog"
+      aria-modal="false"
+      aria-labelledby="panel-title-about"
+      tabindex="0"
+      hidden
+    >
+      <div class="panel-header" data-drag-handle>
+        <div class="panel-title-group">
+          <span class="panel-index">01 / About</span>
+          <h2 class="panel-title" id="panel-title-about">关于陈佳泽 / Who is Alii</h2>
+        </div>
+        <button
+          type="button"
+          class="panel-close"
+          data-close="about"
+          aria-label="关闭 About 面板"
+          title="关闭 (Esc)"
+        >×</button>
+      </div>
+
+      <div class="panel-body">
+        <div class="about-stack">
+          <div class="about-prose">
+            <p>
+              你好，我是 <strong>陈佳泽（Alii）</strong>。相比堆砌头衔或虚构宏大的案例，我更愿意把这里当作一张开放的桌面——放着还没打磨完的草图、刚刚跑通的交互片段，以及对网页质感的好奇心。
+            </p>
+            <p>
+              我相信好的数字体验往往藏在克制与细节里：恰当的留白、顺滑但不喧宾夺主的动效、尊重键盘与辅助技术的结构，以及不撒谎的内容本身。
+            </p>
+            <p>
+              <strong>No fake metrics, no bloated templates.</strong> 所有的实验都从零开始亲手搭起，边学、边拆解、边重建。
+            </p>
+          </div>
+
+          <aside class="notebook-card" aria-label="实验室基本信息">
+            <div class="notebook-title">Lab Notebook // 笔记参数</div>
+            <ul class="spec-list">
+              <li class="spec-item">
+                <span class="spec-key">Name</span>
+                <span class="spec-val">陈佳泽 · Alii</span>
+              </li>
+              <li class="spec-item">
+                <span class="spec-key">Focus</span>
+                <span class="spec-val">交互原型 / Web 质感</span>
+              </li>
+              <li class="spec-item">
+                <span class="spec-key">Approach</span>
+                <span class="spec-val">Minimal · Tactile · Honest</span>
+              </li>
+              <li class="spec-item">
+                <span class="spec-key">Artifact</span>
+                <span class="spec-val">Single-file v1.0</span>
+              </li>
+            </ul>
+          </aside>
+        </div>
+      </div>
+    </section>
+
+    <!-- Panel 2: Lab -->
+    <section
+      class="glass-panel lab-panel"
+      id="panel-lab"
+      data-panel="lab"
+      role="dialog"
+      aria-modal="false"
+      aria-labelledby="panel-title-lab"
+      tabindex="0"
+      hidden
+    >
+      <div class="panel-header" data-drag-handle>
+        <div class="panel-title-group">
+          <span class="panel-index">02 / Lab</span>
+          <h2 class="panel-title" id="panel-title-lab">正在进行的实验 / Experiments</h2>
+        </div>
+        <button
+          type="button"
+          class="panel-close"
+          data-close="lab"
+          aria-label="关闭 Lab 面板"
+          title="关闭 (Esc)"
+        >×</button>
+      </div>
+
+      <div class="panel-body">
+        <p class="panel-intro">
+          不展示虚构的「已完成项目」。以下三个方向目前都处于 <code>In progress</code> 状态，随着灵感与时间逐步填充成型。
+        </p>
+
+        <div class="lab-list">
+          <!-- Experiment 01 -->
+          <article class="exp-card">
+            <div class="card-top">
+              <span class="exp-id">EXP — 01</span>
+              <span class="status-badge">In progress</span>
+            </div>
+            <h3 class="card-title">微交互与物理手感沙盒</h3>
+            <div class="card-subtitle">Kinetic UI &amp; Tactile Motion</div>
+            <p class="card-desc">
+              研究指针磁吸、阻尼缓动与视差倾斜的克制边界。目标是让交互有轻盈的物理反馈，同时严格尊重减弱动态效果设置。
+            </p>
+            <div class="card-footer">
+              <span class="tag">Pointer Physics</span>
+              <span class="tag">CSS / JS</span>
+              <span class="tag">A11y</span>
+            </div>
+          </article>
+
+          <!-- Experiment 02 -->
+          <article class="exp-card">
+            <div class="card-top">
+              <span class="exp-id">EXP — 02</span>
+              <span class="status-badge">In progress</span>
+            </div>
+            <h3 class="card-title">生成式画布与暗色氛围</h3>
+            <div class="card-subtitle">Canvas Field &amp; Ambient Light</div>
+            <p class="card-desc">
+              用原生 HTML5 Canvas 探索低功耗粒子场、微弱连线与噪点纹理，在不影响阅读的前提下给暗色界面一点呼吸感。
+            </p>
+            <div class="card-footer">
+              <span class="tag">2D Canvas</span>
+              <span class="tag">Generative</span>
+              <span class="tag">60fps</span>
+            </div>
+          </article>
+
+          <!-- Experiment 03 -->
+          <article class="exp-card">
+            <div class="card-top">
+              <span class="exp-id">EXP — 03</span>
+              <span class="status-badge">In progress</span>
+            </div>
+            <h3 class="card-title">单文件轻量工具原型</h3>
+            <div class="card-subtitle">Zero-Dependency Micro Tools</div>
+            <p class="card-desc">
+              尝试把日常灵光一闪的小工具做成零依赖、打开即用的单文件网页——没有后台、没有账号墙，只保留核心功能。
+            </p>
+            <div class="card-footer">
+              <span class="tag">Single-File</span>
+              <span class="tag">Local-First</span>
+              <span class="tag">Utility</span>
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- Panel 3: Now -->
+    <section
+      class="glass-panel"
+      id="panel-now"
+      data-panel="now"
+      role="dialog"
+      aria-modal="false"
+      aria-labelledby="panel-title-now"
+      tabindex="0"
+      hidden
+    >
+      <div class="panel-header" data-drag-handle>
+        <div class="panel-title-group">
+          <span class="panel-index">03 / Now</span>
+          <h2 class="panel-title" id="panel-title-now">近况切片 / What I'm Doing Now</h2>
+        </div>
+        <button
+          type="button"
+          class="panel-close"
+          data-close="now"
+          aria-label="关闭 Now 面板"
+          title="关闭 (Esc)"
+        >×</button>
+      </div>
+
+      <div class="panel-body">
+        <p class="panel-intro">
+          更新于 2026.12 —— 记录此时此刻正在投入注意力的几件小事。
+        </p>
+
+        <div class="now-list">
+          <div class="now-row">
+            <div class="now-label">01 · Building</div>
+            <div class="now-content">
+              <strong>打磨个人实验室 v1</strong> —— 把基础架构收束在一个干净的单 HTML 文件里，先把结构、排版和交互手感做扎实。
+            </div>
+          </div>
+          <div class="now-row">
+            <div class="now-label">02 · Learning</div>
+            <div class="now-content">
+              <strong>打基础与做减法</strong> —— 练习更精准的中英文混排节奏、原生 Web API 与无障碍细节，少依赖黑盒框架。
+            </div>
+          </div>
+          <div class="now-row">
+            <div class="now-label">03 · Mindset</div>
+            <div class="now-content">
+              <strong>Slow &amp; Intentional</strong> —— 允许项目长时间停留在 <code>In progress</code>，先做让自己觉得真诚有趣的东西。
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Panel 4: Contact -->
+    <section
+      class="glass-panel contact-panel"
+      id="panel-contact"
+      data-panel="contact"
+      role="dialog"
+      aria-modal="false"
+      aria-labelledby="panel-title-contact"
+      tabindex="0"
+      hidden
+    >
+      <div class="panel-header" data-drag-handle>
+        <div class="panel-title-group">
+          <span class="panel-index">04 / Contact</span>
+          <h2 class="panel-title" id="panel-title-contact">随时打个招呼 / Say hello to Alii.</h2>
+        </div>
+        <button
+          type="button"
+          class="panel-close"
+          data-close="contact"
+          aria-label="关闭 Contact 面板"
+          title="关闭 (Esc)"
+        >×</button>
+      </div>
+
+      <div class="panel-body">
+        <h3 class="panel-heading">
+          随时打个招呼 <span>/ Say hello to Alii.</span>
+        </h3>
+        <p class="panel-intro">
+          如果你也喜欢折腾网页交互、数字美学，或者只是想交换一个有意思的想法，欢迎通过邮件或社交链接联系我。
+        </p>
+
+        <div class="contact-actions">
+          <button type="button" class="btn btn-primary" id="copy-email-btn" data-email="hello@alii.lab">
+            复制邮箱 · hello@alii.lab
+          </button>
+          <a href="mailto:hello@alii.lab" class="btn btn-ghost">
+            发送邮件 / Mailto ↗
+          </a>
+        </div>
+
+        <div class="copy-feedback" id="copy-feedback" role="status" aria-live="polite"></div>
+
+        <footer class="panel-footnote">
+          <span>© 2026 陈佳泽 (Alii) · Personal Lab v1</span>
+          <span>Single-file · Respects reduced-motion</span>
+        </footer>
+      </div>
+    </section>
+  </main>
+
+  <!-- Bottom-Center Spatial Launcher -->
+  <nav class="launcher-dock" id="launcher" aria-label="空间桌面启动器">
+    <button type="button" class="launcher-item" data-launch="about" aria-controls="panel-about" aria-expanded="false">
+      <span class="launcher-key">1</span>
+      <span>About</span>
+      <span class="launcher-zh">关于</span>
+      <span class="launcher-dot" aria-hidden="true"></span>
+    </button>
+    <button type="button" class="launcher-item" data-launch="lab" aria-controls="panel-lab" aria-expanded="false">
+      <span class="launcher-key">2</span>
+      <span>Lab</span>
+      <span class="launcher-zh">实验</span>
+      <span class="launcher-dot" aria-hidden="true"></span>
+    </button>
+    <button type="button" class="launcher-item" data-launch="now" aria-controls="panel-now" aria-expanded="false">
+      <span class="launcher-key">3</span>
+      <span>Now</span>
+      <span class="launcher-zh">近况</span>
+      <span class="launcher-dot" aria-hidden="true"></span>
+    </button>
+    <button type="button" class="launcher-item" data-launch="contact" aria-controls="panel-contact" aria-expanded="false">
+      <span class="launcher-key">4</span>
+      <span>Contact</span>
+      <span class="launcher-zh">联系</span>
+      <span class="launcher-dot" aria-hidden="true"></span>
+    </button>
+  </nav>
+
+  <script type="module">
+    import * as THREE from "three";
+
+    (() => {
+      "use strict";
+
+      /* ========================================================================
+         1. Environment & Preference Queries
+         ======================================================================== */
+      const reducedMotionQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
+      const mobileQuery = window.matchMedia("(max-width: 720px)");
+
+      const env = {
+        reducedMotion: reducedMotionQuery.matches,
+        isMobile: mobileQuery.matches
+      };
+
+      /* ========================================================================
+         2. Deep Room Volumetric Fog Shader (Three.js) & Scene Light / Parallax
+         ======================================================================== */
+      const gridLayer = document.getElementById("bg-grid");
+      const vignetteLayer = document.getElementById("bg-vignette");
+      const lightLayer = document.getElementById("scene-light");
+
+      const lighting = {
+        x: window.innerWidth * 0.5,
+        y: window.innerHeight * 0.42,
+        targetX: window.innerWidth * 0.5,
+        targetY: window.innerHeight * 0.42,
+        lit: false,
+        rafId: null,
+        throttleRaf: null,
+        pendingX: window.innerWidth * 0.5,
+        pendingY: window.innerHeight * 0.42
+      };
+
+      function initRoomBackground() {
+        const canvas = document.getElementById("room-canvas");
+        if (!canvas) return () => {};
+
+        let renderer;
+        let scene;
+        let camera;
+        let uniforms;
+        try {
+          renderer = new THREE.WebGLRenderer({
+            canvas,
+            antialias: false,
+            alpha: false,
+            powerPreference: "low-power"
+          });
+          // Cap renderer pixel ratio at 1.5 for thermal & frame-rate discipline
+          renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+          renderer.setSize(window.innerWidth, window.innerHeight, false);
+
+          scene = new THREE.Scene();
+          camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+
+          uniforms = {
+            uTime: { value: 0 },
+            uResolution: { value: new THREE.Vector2(window.innerWidth, window.innerHeight) },
+            uParallax: { value: new THREE.Vector2(0, 0) }
+          };
+
+          const material = new THREE.ShaderMaterial({
+            uniforms,
+            depthWrite: false,
+            depthTest: false,
+            vertexShader: `
+              void main() {
+                gl_Position = vec4(position.xy, 0.0, 1.0);
+              }
+            `,
+            fragmentShader: `
+              precision mediump float;
+              uniform float uTime;
+              uniform vec2 uResolution;
+              uniform vec2 uParallax;
+
+              // 2D Simplex Noise (Ashima Arts / Stefan Gustavson)
+              vec3 mod289(vec3 x) { return x - floor(x * (1.0 / 289.0)) * 289.0; }
+              vec2 mod289(vec2 x) { return x - floor(x * (1.0 / 289.0)) * 289.0; }
+              vec3 permute(vec3 x) { return mod289(((x * 34.0) + 1.0) * x); }
+
+              float snoise(vec2 v) {
+                const vec4 C = vec4(
+                  0.211324865405187,
+                  0.366025403784439,
+                  -0.577350269189626,
+                  0.024390243902439
+                );
+                vec2 i = floor(v + dot(v, C.yy));
+                vec2 x0 = v - i + dot(i, C.xx);
+                vec2 i1 = (x0.x > x0.y) ? vec2(1.0, 0.0) : vec2(0.0, 1.0);
+                vec4 x12 = x0.xyxy + C.xxzz;
+                x12.xy -= i1;
+                i = mod289(i);
+                vec3 p = permute(permute(i.y + vec3(0.0, i1.y, 1.0)) + i.x + vec3(0.0, i1.x, 1.0));
+                vec3 m = max(0.5 - vec3(dot(x0, x0), dot(x12.xy, x12.xy), dot(x12.zw, x12.zw)), 0.0);
+                m = m * m;
+                m = m * m;
+                vec3 x = 2.0 * fract(p * C.www) - 1.0;
+                vec3 h = abs(x) - 0.5;
+                vec3 ox = floor(x + 0.5);
+                vec3 a0 = x - ox;
+                m *= 1.79284291400159 - 0.85373472095314 * (a0 * a0 + h * h);
+                vec3 g;
+                g.x = a0.x * x0.x + h.x * x0.y;
+                g.yz = a0.yz * x12.xz + h.yz * x12.yw;
+                return 130.0 * dot(m, g);
+              }
+
+              void main() {
+                vec2 uv = gl_FragCoord.xy / max(uResolution, vec2(1.0));
+                float aspect = uResolution.x / max(uResolution.y, 1.0);
+                vec2 p = vec2((uv.x - 0.5) * aspect, uv.y - 0.5);
+
+                vec2 drift = vec2(uTime * 0.022, -uTime * 0.015) + uParallax * 0.06;
+                float n1 = snoise(p * 1.15 + drift);
+                float n2 = snoise(p * 2.1 - drift * 0.65);
+                float fog = n1 * 0.65 + n2 * 0.35;
+
+                // Extremely low-contrast tonal drift around #06070a
+                vec3 baseColor = vec3(0.0235, 0.0275, 0.0392);
+                vec3 fogColor = baseColor + vec3(0.0065, 0.0075, 0.0105) * fog;
+                gl_FragColor = vec4(clamp(fogColor, vec3(0.015), vec3(0.06)), 1.0);
+              }
+            `
+          });
+
+          scene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), material));
+        } catch {
+          return () => {};
+        }
+
+        let shaderRaf = null;
+        let lastFrameTime = performance.now();
+
+        function renderShaderFrame() {
+          const nx = (lighting.x / Math.max(1, window.innerWidth) - 0.5) * 2;
+          const ny = (lighting.y / Math.max(1, window.innerHeight) - 0.5) * 2;
+          uniforms.uParallax.value.set(nx, -ny);
+          renderer.render(scene, camera);
+        }
+
+        function tickShader(now) {
+          // Pause the shader when document.hidden or under prefers-reduced-motion
+          if (document.hidden || env.reducedMotion) {
+            shaderRaf = null;
+            return;
+          }
+          const dt = Math.min(0.05, Math.max(0, (now - lastFrameTime) / 1000));
+          lastFrameTime = now;
+          uniforms.uTime.value += dt;
+          renderShaderFrame();
+          shaderRaf = requestAnimationFrame(tickShader);
+        }
+
+        function syncShaderPlayback() {
+          if (document.hidden || env.reducedMotion) {
+            if (shaderRaf) {
+              cancelAnimationFrame(shaderRaf);
+              shaderRaf = null;
+            }
+            renderShaderFrame();
+            return;
+          }
+          if (!shaderRaf) {
+            lastFrameTime = performance.now();
+            shaderRaf = requestAnimationFrame(tickShader);
+          }
+        }
+
+        document.addEventListener("visibilitychange", syncShaderPlayback);
+
+        window.addEventListener("resize", () => {
+          renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+          renderer.setSize(window.innerWidth, window.innerHeight, false);
+          uniforms.uResolution.value.set(window.innerWidth, window.innerHeight);
+          renderShaderFrame();
+        }, { passive: true });
+
+        syncShaderPlayback();
+        return syncShaderPlayback;
+      }
+
+      const syncRoomShader = initRoomBackground();
+
+      /* ========================================================================
+         3. Spatial Window Manager
+         ========================================================================
+         Architecture:
+         - PANEL_IDS defines the 4 valid panel routes (#/about, #/lab, #/now, #/contact).
+         - `panelPositions` keeps dragged (x, y) coordinates in memory for the session
+           only (no localStorage).
+         - `openOrder` tracks currently open panels in stack/opening order so browser
+           back closes the most recently opened panel via history.pushState + popstate.
+         - Each panel owns an interruptible animation state (`anim`) driven by spring
+           physics on desktop (or bottom-sheet slide on <= 720px, or 120ms opacity
+           crossfade when prefers-reduced-motion is enabled).
+         - Focusing a panel promotes its z-index and marks sibling open panels as
+           unfocused (slightly blurred and desaturated).
+      ======================================================================== */
+      const PANEL_IDS = ["about", "lab", "now", "contact"];
+      const SAFE_MARGIN = 20;
+      const DOCK_RESERVE = 96;
+
+      // In-memory session position store: Map<panelId, { x: number, y: number }>
+      const panelPositions = new Map();
+
+      // Open order stack (oldest -> newest) and monotonic z-index counter
+      let openOrder = [];
+      let focusedId = null;
+      let zCounter = 20;
+
+      // Per-panel registry & interruptible animation/drag state
+      const panels = new Map();
+
+      PANEL_IDS.forEach((id, idx) => {
+        const el = document.getElementById(`panel-${id}`);
+        const launcherBtn = document.querySelector(`[data-launch="${id}"]`);
+        const closeBtn = el ? el.querySelector(`[data-close="${id}"]`) : null;
+        if (!el || !launcherBtn) return;
+
+        panels.set(id, {
+          id,
+          index: idx,
+          el,
+          launcherBtn,
+          closeBtn,
+          isOpen: false,
+          anim: {
+            mode: "idle", // 'idle' | 'opening' | 'closing' | 'inertia'
+            rafId: null,
+            fadeTimer: null,
+            tx: 0,
+            ty: 0,
+            scale: 1,
+            opacity: 0,
+            vx: 0,
+            vy: 0,
+            vScale: 0,
+            targetTx: 0,
+            targetTy: 0,
+            targetScale: 1,
+            targetOpacity: 1
+          }
+        });
+      });
+
+      /* ------------------------------------------------------------------------
+         3a. Coordinate & Bounds Helpers
+      ------------------------------------------------------------------------ */
+      function clampPosition(x, y, width, height) {
+        const maxX = Math.max(SAFE_MARGIN, window.innerWidth - width - SAFE_MARGIN);
+        const maxY = Math.max(SAFE_MARGIN, window.innerHeight - height - DOCK_RESERVE);
+        return {
+          x: Math.min(Math.max(SAFE_MARGIN, x), maxX),
+          y: Math.min(Math.max(SAFE_MARGIN, y), maxY)
+        };
+      }
+
+      // Compute an initial spatial slot biased horizontally toward the click position.
+      function getDefaultPosition(state, clickX) {
+        const w = state.el.offsetWidth || 560;
+        const h = state.el.offsetHeight || 420;
+        const centerX = (window.innerWidth - w) * 0.5;
+        const centerY = Math.max(SAFE_MARGIN, (window.innerHeight - DOCK_RESERVE - h) * 0.44);
+
+        const stagger = [
+          { dx: -110, dy: -26 },
+          { dx: -15, dy: -10 },
+          { dx: 85, dy: 14 },
+          { dx: 130, dy: 30 }
+        ][state.index] || { dx: 0, dy: 0 };
+
+        const clickBias = typeof clickX === "number"
+          ? (clickX - window.innerWidth * 0.5) * 0.28
+          : 0;
+
+        return clampPosition(centerX + stagger.dx + clickBias, centerY + stagger.dy, w, h);
+      }
+
+      function getLauncherOrigin(state, clickX, clickY) {
+        const rect = state.launcherBtn.getBoundingClientRect();
+        return {
+          x: typeof clickX === "number" ? clickX : rect.left + rect.width * 0.5,
+          y: typeof clickY === "number" ? clickY : rect.top + rect.height * 0.5
+        };
+      }
+
+      function applyPanelTransform(state) {
+        const { anim, el } = state;
+        if (env.isMobile) {
+          el.style.transform = `translate3d(0px, ${anim.ty.toFixed(2)}px, 0)`;
+        } else if (Math.abs(anim.scale - 1) < 0.001) {
+          el.style.transform = `translate3d(${anim.tx.toFixed(2)}px, ${anim.ty.toFixed(2)}px, 0)`;
+        } else {
+          el.style.transform = `translate3d(${anim.tx.toFixed(2)}px, ${anim.ty.toFixed(2)}px, 0) scale(${anim.scale.toFixed(4)})`;
+        }
+        el.style.opacity = anim.opacity === null ? "" : anim.opacity.toFixed(3);
+      }
+
+      function cancelPanelMotion(state) {
+        if (state.anim.rafId) {
+          cancelAnimationFrame(state.anim.rafId);
+          state.anim.rafId = null;
+        }
+        if (state.anim.fadeTimer) {
+          clearTimeout(state.anim.fadeTimer);
+          state.anim.fadeTimer = null;
+        }
+        state.anim.mode = "idle";
+        state.el.classList.remove("is-animating");
+      }
+
+      /* ------------------------------------------------------------------------
+         3b. Slow Monotonic Easing Engine: cubic-bezier(0.16, 1, 0.3, 1), 500-800ms
+      ------------------------------------------------------------------------ */
+      function evalCubicBezier1D(t, p1, p2) {
+        const inv = 1 - t;
+        return 3 * inv * inv * t * p1 + 3 * inv * t * t * p2 + t * t * t;
+      }
+
+      function evalEaseSlow(progress) {
+        if (progress <= 0) return 0;
+        if (progress >= 1) return 1;
+        // Solve x(u) = progress for cubic-bezier(0.16, 1, 0.3, 1) via binary search
+        let lo = 0;
+        let hi = 1;
+        let u = progress;
+        for (let i = 0; i < 12; i++) {
+          u = (lo + hi) * 0.5;
+          const x = evalCubicBezier1D(u, 0.16, 0.3);
+          if (x < progress) lo = u;
+          else hi = u;
+        }
+        return evalCubicBezier1D(u, 1.0, 1.0);
+      }
+
+      function updatePanelShadow(state) {
+        if (env.isMobile || !state.isOpen) return;
+        const w = state.el.offsetWidth || 560;
+        const h = state.el.offsetHeight || 420;
+        const cx = state.anim.tx + w * 0.5;
+        const cy = state.anim.ty + h * 0.5;
+
+        const dx = cx - lighting.x;
+        const dy = cy - lighting.y;
+        const dist = Math.hypot(dx, dy) || 1;
+        const reach = Math.max(window.innerWidth, window.innerHeight) * 0.45;
+        const factor = Math.min(1, dist / Math.max(1, reach));
+
+        const sx = (dx / dist) * factor * 44;
+        const sy = (dy / dist) * factor * 36 + 16;
+        state.el.style.setProperty("--shadow-x", `${sx.toFixed(1)}px`);
+        state.el.style.setProperty("--shadow-y", `${sy.toFixed(1)}px`);
+      }
+
+      function updateAllPanelShadows() {
+        panels.forEach((state) => {
+          if (state.isOpen) updatePanelShadow(state);
+        });
+      }
+
+      function applyLightingAndParallax() {
+        const w = Math.max(1, window.innerWidth);
+        const h = Math.max(1, window.innerHeight);
+        const nx = (lighting.x / w - 0.5) * 2;
+        const ny = (lighting.y / h - 0.5) * 2;
+
+        if (lightLayer && !env.isMobile) {
+          const radius = Math.min(w, h) * 0.5;
+          lightLayer.style.transform = `translate3d(${(lighting.x - radius).toFixed(1)}px, ${(lighting.y - radius).toFixed(1)}px, 0)`;
+        }
+        if (!env.reducedMotion && !env.isMobile) {
+          if (gridLayer) {
+            gridLayer.style.transform = `translate3d(${(-nx * 14).toFixed(2)}px, ${(-ny * 10).toFixed(2)}px, 0)`;
+          }
+          if (vignetteLayer) {
+            vignetteLayer.style.transform = `translate3d(${(-nx * 24).toFixed(2)}px, ${(-ny * 18).toFixed(2)}px, 0)`;
+          }
+        }
+        updateAllPanelShadows();
+      }
+
+      function stepLighting() {
+        if (env.isMobile || document.hidden) {
+          lighting.rafId = null;
+          return;
+        }
+        if (env.reducedMotion) {
+          lighting.x = lighting.targetX;
+          lighting.y = lighting.targetY;
+          applyLightingAndParallax();
+          lighting.rafId = null;
+          return;
+        }
+
+        lighting.x += (lighting.targetX - lighting.x) * 0.14;
+        lighting.y += (lighting.targetY - lighting.y) * 0.14;
+        applyLightingAndParallax();
+
+        if (Math.hypot(lighting.targetX - lighting.x, lighting.targetY - lighting.y) > 0.35) {
+          lighting.rafId = requestAnimationFrame(stepLighting);
+        } else {
+          lighting.x = lighting.targetX;
+          lighting.y = lighting.targetY;
+          applyLightingAndParallax();
+          lighting.rafId = null;
+        }
+      }
+
+      // Scene light & parallax listener is strictly throttled via requestAnimationFrame.
+      window.addEventListener("pointermove", (e) => {
+        if (env.isMobile || e.pointerType === "touch") return;
+        lighting.pendingX = e.clientX;
+        lighting.pendingY = e.clientY;
+        if (lighting.throttleRaf) return;
+        lighting.throttleRaf = requestAnimationFrame(() => {
+          lighting.throttleRaf = null;
+          lighting.targetX = lighting.pendingX;
+          lighting.targetY = lighting.pendingY;
+          if (!lighting.lit && lightLayer) {
+            lighting.lit = true;
+            lightLayer.classList.add("is-lit");
+          }
+          if (!lighting.rafId) {
+            lighting.rafId = requestAnimationFrame(stepLighting);
+          }
+        });
+      }, { passive: true });
+
+      function runPanelMotion(state, durationMs = 640) {
+        const { anim, el } = state;
+        el.classList.add("is-animating");
+        const startTime = performance.now();
+        const startTx = anim.tx;
+        const startTy = anim.ty;
+        const startScale = anim.scale;
+        const startOpacity = anim.opacity === null
+          ? parseFloat(getComputedStyle(el).opacity) || 1
+          : anim.opacity;
+
+        function tick(now) {
+          const raw = Math.min(1, Math.max(0, (now - startTime) / durationMs));
+          const eased = evalEaseSlow(raw);
+
+          anim.tx = startTx + (anim.targetTx - startTx) * eased;
+          anim.ty = startTy + (anim.targetTy - startTy) * eased;
+          anim.scale = startScale + (anim.targetScale - startScale) * eased;
+          anim.opacity = startOpacity + (anim.targetOpacity - startOpacity) * eased;
+
+          if (anim.mode === "inertia") {
+            const clamped = clampPosition(anim.tx, anim.ty, el.offsetWidth, el.offsetHeight);
+            anim.tx = clamped.x;
+            anim.ty = clamped.y;
+            panelPositions.set(state.id, clamped);
+          }
+
+          applyPanelTransform(state);
+          updatePanelShadow(state);
+
+          if (raw >= 1) {
+            anim.tx = anim.targetTx;
+            anim.ty = anim.targetTy;
+            anim.scale = anim.targetScale;
+
+            const finishedMode = anim.mode;
+            anim.mode = "idle";
+            anim.rafId = null;
+            el.classList.remove("is-animating");
+
+            if (finishedMode === "closing") {
+              anim.opacity = 0;
+              applyPanelTransform(state);
+              el.classList.remove("is-closing");
+              el.hidden = true;
+            } else {
+              // Hand steady-state opacity back to CSS (.is-focused / .is-unfocused)
+              anim.opacity = null;
+              applyPanelTransform(state);
+              updatePanelShadow(state);
+            }
+            return;
+          }
+
+          anim.rafId = requestAnimationFrame(tick);
+        }
+
+        anim.rafId = requestAnimationFrame(tick);
+      }
+
+      /* ------------------------------------------------------------------------
+         3c. Focus Stack & Visual State Sync (Cap backdrop-filter to <= 3 panels)
+      ------------------------------------------------------------------------ */
+      function syncDesktopUIState() {
+        document.body.classList.toggle("has-open-panels", openOrder.length > 0);
+
+        const openByDepth = [...panels.values()]
+          .filter((s) => s.isOpen)
+          .sort((a, b) => (parseInt(b.el.style.zIndex || "0", 10) - parseInt(a.el.style.zIndex || "0", 10)));
+        const backdropAllowlist = new Set(openByDepth.slice(0, 3).map((s) => s.id));
+
+        panels.forEach((state, id) => {
+          const isFocused = state.isOpen && id === focusedId;
+          const isUnfocused = state.isOpen && id !== focusedId;
+
+          state.el.classList.toggle("is-focused", isFocused);
+          state.el.classList.toggle("is-unfocused", isUnfocused);
+          state.el.classList.toggle("use-backdrop", backdropAllowlist.has(id));
+          state.launcherBtn.classList.toggle("is-open", state.isOpen);
+          state.launcherBtn.classList.toggle("is-active", isFocused);
+          state.launcherBtn.setAttribute("aria-expanded", String(state.isOpen));
+        });
+      }
+
+      function focusPanel(id) {
+        const state = panels.get(id);
+        if (!state || !state.isOpen) return;
+
+        focusedId = id;
+        zCounter += 1;
+        state.el.style.zIndex = String(zCounter);
+
+        // Keep openOrder reflecting most recently focused panel at the end if desired?
+        // Note: openOrder preserves opening order for browser-back ("closes the last opened panel").
+        syncDesktopUIState();
+      }
+
+      /* ------------------------------------------------------------------------
+         3d. History & URL Hash Synchronization (history.pushState + popstate)
+      ------------------------------------------------------------------------ */
+      function formatUrlForOrder(order) {
+        if (!order.length) {
+          return window.location.pathname + window.location.search;
+        }
+        return `#/${order.join(",")}`;
+      }
+
+      function parseHashOrder() {
+        const raw = window.location.hash.replace(/^#\/?/, "").trim();
+        if (!raw) return [];
+        const seen = new Set();
+        return raw
+          .split(",")
+          .map((part) => part.trim().toLowerCase())
+          .filter((id) => {
+            if (!panels.has(id) || seen.has(id)) return false;
+            seen.add(id);
+            return true;
+          });
+      }
+
+      function pushHistoryOrder() {
+        history.pushState({ openOrder: [...openOrder] }, "", formatUrlForOrder(openOrder));
+      }
+
+      function replaceHistoryOrder() {
+        history.replaceState({ openOrder: [...openOrder] }, "", formatUrlForOrder(openOrder));
+      }
+
+      /* ------------------------------------------------------------------------
+         3e. Open / Close Operations
+      ------------------------------------------------------------------------ */
+      function openPanel(id, options = {}) {
+        const {
+          clickX = null,
+          clickY = null,
+          updateHistory = true,
+          focusElement = false,
+          immediate = false
+        } = options;
+
+        const state = panels.get(id);
+        if (!state) return;
+
+        const wasAlreadyOpen = state.isOpen;
+        const wasClosing = state.anim.mode === "closing";
+        cancelPanelMotion(state);
+
+        state.el.classList.remove("is-closing");
+        state.el.hidden = false;
+        state.isOpen = true;
+
+        if (!openOrder.includes(id)) {
+          openOrder.push(id);
+          if (updateHistory) {
+            pushHistoryOrder();
+          }
+        }
+
+        focusPanel(id);
+
+        if (env.isMobile) {
+          state.anim.targetTx = 0;
+          state.anim.targetTy = 0;
+          state.anim.targetScale = 1;
+          state.anim.targetOpacity = 1;
+
+          if (immediate) {
+            state.anim.tx = 0;
+            state.anim.ty = 0;
+            state.anim.scale = 1;
+            state.anim.opacity = null;
+            applyPanelTransform(state);
+          } else if (env.reducedMotion) {
+            // 120ms crossfade for reduced motion (interruptible)
+            state.anim.tx = 0;
+            state.anim.ty = 0;
+            state.anim.scale = 1;
+            state.anim.opacity = wasClosing
+              ? parseFloat(getComputedStyle(state.el).opacity) || 0
+              : (wasAlreadyOpen ? null : 0);
+            applyPanelTransform(state);
+            void state.el.offsetWidth;
+            state.anim.rafId = requestAnimationFrame(() => {
+              state.anim.rafId = null;
+              if (!state.isOpen) return;
+              state.anim.opacity = null;
+              applyPanelTransform(state);
+            });
+          } else {
+            // Mobile bottom-sheet slide-up (interruptible)
+            if (!wasAlreadyOpen && !wasClosing) {
+              state.anim.tx = 0;
+              state.anim.ty = window.innerHeight;
+              state.anim.scale = 1;
+              state.anim.opacity = 0.4;
+              state.anim.vy = 0;
+              applyPanelTransform(state);
+            } else if (state.anim.opacity === null) {
+              state.anim.opacity = parseFloat(getComputedStyle(state.el).opacity) || 1;
+            }
+            state.anim.mode = "opening";
+            runPanelMotion(state, 660);
+          }
+        } else {
+          // Desktop: restore in-memory session position or compute spatial slot toward click
+          let rest = panelPositions.get(id);
+          if (!rest) {
+            rest = getDefaultPosition(state, clickX);
+            panelPositions.set(id, rest);
+          } else {
+            rest = clampPosition(rest.x, rest.y, state.el.offsetWidth, state.el.offsetHeight);
+            panelPositions.set(id, rest);
+          }
+
+          state.anim.targetTx = rest.x;
+          state.anim.targetTy = rest.y;
+          state.anim.targetScale = 1;
+          state.anim.targetOpacity = 1;
+
+          if (immediate) {
+            state.anim.tx = rest.x;
+            state.anim.ty = rest.y;
+            state.anim.scale = 1;
+            state.anim.opacity = null;
+            applyPanelTransform(state);
+            updatePanelShadow(state);
+          } else if (env.reducedMotion) {
+            // 120ms crossfade without displacement (interruptible)
+            state.anim.tx = rest.x;
+            state.anim.ty = rest.y;
+            state.anim.scale = 1;
+            state.anim.opacity = wasClosing
+              ? parseFloat(getComputedStyle(state.el).opacity) || 0
+              : (wasAlreadyOpen ? null : 0);
+            applyPanelTransform(state);
+            updatePanelShadow(state);
+            void state.el.offsetWidth;
+            state.anim.rafId = requestAnimationFrame(() => {
+              state.anim.rafId = null;
+              if (!state.isOpen) return;
+              state.anim.opacity = null;
+              applyPanelTransform(state);
+            });
+          } else {
+            // Ease from launcher click origin toward the panel's spatial position
+            if (!wasAlreadyOpen && !wasClosing) {
+              const origin = getLauncherOrigin(state, clickX, clickY);
+              const w = state.el.offsetWidth || 560;
+              const h = state.el.offsetHeight || 420;
+              state.anim.tx = origin.x - w * 0.5;
+              state.anim.ty = origin.y - h * 0.5;
+              state.anim.scale = 0.2;
+              state.anim.opacity = 0;
+              state.anim.vx = 0;
+              state.anim.vy = 0;
+              state.anim.vScale = 0;
+              applyPanelTransform(state);
+            } else if (state.anim.opacity === null) {
+              state.anim.opacity = parseFloat(getComputedStyle(state.el).opacity) || 1;
+            }
+            state.anim.mode = "opening";
+            runPanelMotion(state, 660);
+          }
+        }
+
+        if (focusElement) {
+          state.el.focus({ preventScroll: true });
+        }
+      }
+
+      function closePanel(id, options = {}) {
+        const { updateHistory = true, restoreFocus = true } = options;
+        const state = panels.get(id);
+        if (!state || !state.isOpen) return;
+
+        cancelPanelMotion(state);
+        state.isOpen = false;
+        // Disable pointer events immediately so closing transitions never block clicks
+        state.el.classList.add("is-closing");
+
+        openOrder = openOrder.filter((item) => item !== id);
+
+        if (updateHistory) {
+          replaceHistoryOrder();
+        }
+
+        // Shift focus to top-most remaining open panel, or back to launcher button
+        if (focusedId === id) {
+          let nextFocused = null;
+          let maxZ = -1;
+          openOrder.forEach((openId) => {
+            const candidate = panels.get(openId);
+            if (!candidate) return;
+            const z = parseInt(candidate.el.style.zIndex || "0", 10);
+            if (z >= maxZ) {
+              maxZ = z;
+              nextFocused = openId;
+            }
+          });
+          focusedId = nextFocused;
+          if (restoreFocus) {
+            if (nextFocused) {
+              panels.get(nextFocused).el.focus({ preventScroll: true });
+            } else {
+              state.launcherBtn.focus({ preventScroll: true });
+            }
+          }
+        }
+
+        const startOpacity = state.anim.opacity === null
+          ? parseFloat(getComputedStyle(state.el).opacity) || 1
+          : state.anim.opacity;
+
+        syncDesktopUIState();
+
+        if (env.reducedMotion) {
+          state.anim.opacity = startOpacity;
+          applyPanelTransform(state);
+          void state.el.offsetWidth;
+          state.anim.opacity = 0;
+          applyPanelTransform(state);
+          state.anim.fadeTimer = window.setTimeout(() => {
+            state.anim.fadeTimer = null;
+            state.el.classList.remove("is-closing");
+            state.el.hidden = true;
+          }, 125);
+          return;
+        }
+
+        state.anim.opacity = startOpacity;
+
+        if (env.isMobile) {
+          state.anim.targetTx = 0;
+          state.anim.targetTy = window.innerHeight;
+          state.anim.targetScale = 1;
+          state.anim.targetOpacity = 0;
+        } else {
+          const origin = getLauncherOrigin(state);
+          const w = state.el.offsetWidth || 560;
+          const h = state.el.offsetHeight || 420;
+          state.anim.targetTx = state.anim.tx + (origin.x - (state.anim.tx + w * 0.5)) * 0.22;
+          state.anim.targetTy = state.anim.ty + (origin.y - (state.anim.ty + h * 0.5)) * 0.22;
+          state.anim.targetScale = 0.88;
+          state.anim.targetOpacity = 0;
+        }
+
+        state.anim.mode = "closing";
+        runPanelMotion(state, 540);
+      }
+
+      /* ------------------------------------------------------------------------
+         3f. Free Dragging & Inertia (Desktop Only, rAF-Throttled, No Touch Drag)
+      ------------------------------------------------------------------------ */
+      let activeDrag = null;
+
+      function startDrag(state, e) {
+        // Mobile (<= 720px) and touch inputs never perform free dragging or drag physics
+        if (env.isMobile || e.pointerType === "touch" || e.button !== 0) return;
+        if (e.target && e.target.closest("button, a, input, textarea, select")) return;
+
+        e.preventDefault();
+        cancelPanelMotion(state);
+        focusPanel(state.id);
+
+        // Snap scale cleanly to 1 if grabbed mid-spring
+        state.anim.scale = 1;
+        state.anim.opacity = null;
+        state.anim.vx = 0;
+        state.anim.vy = 0;
+        applyPanelTransform(state);
+
+        state.el.classList.add("is-dragging");
+
+        activeDrag = {
+          state,
+          pointerId: e.pointerId,
+          startPointerX: e.clientX,
+          startPointerY: e.clientY,
+          startPanelX: state.anim.tx,
+          startPanelY: state.anim.ty,
+          latestX: e.clientX,
+          latestY: e.clientY,
+          rafId: null,
+          samples: [{ x: e.clientX, y: e.clientY, t: performance.now() }]
+        };
+
+        if (e.currentTarget.setPointerCapture) {
+          try {
+            e.currentTarget.setPointerCapture(e.pointerId);
+          } catch {
+            // Ignore capture errors on synthetic events
+          }
+        }
+      }
+
+      function applyDragFrame() {
+        if (!activeDrag) return;
+        activeDrag.rafId = null;
+
+        const { state, startPointerX, startPointerY, startPanelX, startPanelY, latestX, latestY } = activeDrag;
+        const nextX = startPanelX + (latestX - startPointerX);
+        const nextY = startPanelY + (latestY - startPointerY);
+        const clamped = clampPosition(nextX, nextY, state.el.offsetWidth, state.el.offsetHeight);
+
+        state.anim.tx = clamped.x;
+        state.anim.ty = clamped.y;
+        panelPositions.set(state.id, clamped);
+        applyPanelTransform(state);
+        updatePanelShadow(state);
+      }
+
+      // Window pointermove for dragging is strictly throttled via requestAnimationFrame.
+      window.addEventListener("pointermove", (e) => {
+        if (!activeDrag || e.pointerId !== activeDrag.pointerId) return;
+        activeDrag.latestX = e.clientX;
+        activeDrag.latestY = e.clientY;
+
+        const now = performance.now();
+        activeDrag.samples.push({ x: e.clientX, y: e.clientY, t: now });
+        while (activeDrag.samples.length > 6 && now - activeDrag.samples[0].t > 80) {
+          activeDrag.samples.shift();
+        }
+
+        if (!activeDrag.rafId) {
+          activeDrag.rafId = requestAnimationFrame(applyDragFrame);
+        }
+      }, { passive: true });
+
+      function endDrag(e) {
+        if (!activeDrag || e.pointerId !== activeDrag.pointerId) return;
+        const drag = activeDrag;
+        activeDrag = null;
+
+        if (drag.rafId) {
+          cancelAnimationFrame(drag.rafId);
+          applyDragFrame();
+        }
+        drag.state.el.classList.remove("is-dragging");
+
+        // Under prefers-reduced-motion, drag inertia is completely disabled.
+        if (env.reducedMotion || env.isMobile) return;
+
+        const now = performance.now();
+        const recent = drag.samples.filter((s) => now - s.t <= 90);
+        if (recent.length >= 2) {
+          const first = recent[0];
+          const last = recent[recent.length - 1];
+          const dt = (last.t - first.t) / 1000;
+          if (dt > 0.008) {
+            const vx = Math.max(-1400, Math.min(1400, (last.x - first.x) / dt));
+            const vy = Math.max(-1400, Math.min(1400, (last.y - first.y) / dt));
+            if (Math.hypot(vx, vy) > 90) {
+              const glide = clampPosition(
+                drag.state.anim.tx + vx * 0.16,
+                drag.state.anim.ty + vy * 0.16,
+                drag.state.el.offsetWidth,
+                drag.state.el.offsetHeight
+              );
+              drag.state.anim.targetTx = glide.x;
+              drag.state.anim.targetTy = glide.y;
+              drag.state.anim.targetScale = 1;
+              drag.state.anim.targetOpacity = 1;
+              drag.state.anim.mode = "inertia";
+              runPanelMotion(drag.state, 520);
+            }
+          }
+        }
+      }
+
+      window.addEventListener("pointerup", endDrag);
+      window.addEventListener("pointercancel", endDrag);
+
+      /* ------------------------------------------------------------------------
+         3g. Event Bindings (Launcher, Panels, Keyboard, Popstate, Resize)
+      ------------------------------------------------------------------------ */
+      panels.forEach((state, id) => {
+        // Launcher click spawns panel from launcher toward click position
+        state.launcherBtn.addEventListener("click", (e) => {
+          const rect = state.launcherBtn.getBoundingClientRect();
+          const hasPointerCoords = e.detail > 0;
+          const clickX = hasPointerCoords ? e.clientX : rect.left + rect.width * 0.5;
+          const clickY = hasPointerCoords ? e.clientY : rect.top + rect.height * 0.5;
+          openPanel(id, {
+            clickX,
+            clickY,
+            focusElement: !hasPointerCoords
+          });
+        });
+
+        // Close button
+        if (state.closeBtn) {
+          state.closeBtn.addEventListener("click", (e) => {
+            e.stopPropagation();
+            closePanel(id, { restoreFocus: e.detail === 0 });
+          });
+        }
+
+        // Clicking anywhere on an open panel brings it into focus
+        state.el.addEventListener("pointerdown", (e) => {
+          if (!state.isOpen) return;
+          focusPanel(id);
+          if (!e.target.closest("a, button, input, textarea, select")) {
+            state.el.focus({ preventScroll: true });
+          }
+        });
+
+        // Keyboard Tab moving focus into a panel promotes it to focused
+        state.el.addEventListener("focusin", () => {
+          if (state.isOpen && focusedId !== id) {
+            focusPanel(id);
+          }
+        });
+
+        // Drag handle on panel header
+        const handle = state.el.querySelector("[data-drag-handle]");
+        if (handle) {
+          handle.addEventListener("pointerdown", (e) => startDrag(state, e));
+        }
+      });
+
+      // Keyboard shortcuts: 1-4 open matching panel, Esc closes focused panel, Tab cycles natively
+      document.addEventListener("keydown", (e) => {
+        if (e.metaKey || e.ctrlKey || e.altKey) return;
+        const tag = e.target && e.target.tagName;
+        if (tag === "INPUT" || tag === "TEXTAREA" || (e.target && e.target.isContentEditable)) {
+          return;
+        }
+
+        if (e.key === "Escape") {
+          if (focusedId && panels.get(focusedId)?.isOpen) {
+            e.preventDefault();
+            closePanel(focusedId, { restoreFocus: true });
+          }
+          return;
+        }
+
+        if (e.key >= "1" && e.key <= "4") {
+          const targetId = PANEL_IDS[Number(e.key) - 1];
+          if (targetId) {
+            e.preventDefault();
+            openPanel(targetId, { focusElement: true });
+          }
+        }
+      });
+
+      // Browser back/forward closes or restores panels matching history state & location.hash
+      window.addEventListener("popstate", (e) => {
+        const targetOrder = Array.isArray(e.state?.openOrder)
+          ? e.state.openOrder.filter((id) => panels.has(id))
+          : parseHashOrder();
+
+        const targetSet = new Set(targetOrder);
+
+        // Close panels no longer present in targetOrder
+        [...openOrder].forEach((id) => {
+          if (!targetSet.has(id)) {
+            closePanel(id, { updateHistory: false, restoreFocus: false });
+          }
+        });
+
+        // Open any panels present in targetOrder
+        targetOrder.forEach((id) => {
+          if (!panels.get(id)?.isOpen) {
+            openPanel(id, { updateHistory: false });
+          }
+        });
+
+        openOrder = [...targetOrder];
+        if (openOrder.length > 0) {
+          focusPanel(openOrder[openOrder.length - 1]);
+        } else {
+          focusedId = null;
+          syncDesktopUIState();
+        }
+      });
+
+      // Clamp open panels when viewport resizes or switches between desktop and mobile
+      function handleLayoutSync() {
+        env.isMobile = mobileQuery.matches;
+        panels.forEach((state, id) => {
+          if (!state.isOpen) return;
+          cancelPanelMotion(state);
+          if (env.isMobile) {
+            state.anim.tx = 0;
+            state.anim.ty = 0;
+            state.anim.scale = 1;
+            state.anim.opacity = null;
+          } else {
+            const current = panelPositions.get(id) || getDefaultPosition(state);
+            const clamped = clampPosition(current.x, current.y, state.el.offsetWidth, state.el.offsetHeight);
+            panelPositions.set(id, clamped);
+            state.anim.tx = clamped.x;
+            state.anim.ty = clamped.y;
+            state.anim.scale = 1;
+            state.anim.opacity = null;
+          }
+          applyPanelTransform(state);
+        });
+        applyLightingAndParallax();
+        syncRoomShader();
+      }
+
+      window.addEventListener("resize", handleLayoutSync, { passive: true });
+      mobileQuery.addEventListener("change", handleLayoutSync);
+
+      reducedMotionQuery.addEventListener("change", (e) => {
+        env.reducedMotion = e.matches;
+        applyLightingAndParallax();
+        syncRoomShader();
+      });
+
+      /* ========================================================================
+         4. Copy Email Action (Accessible Status Feedback)
+         ======================================================================== */
+      const copyBtn = document.getElementById("copy-email-btn");
+      const feedbackEl = document.getElementById("copy-feedback");
+      let feedbackTimer = null;
+
+      if (copyBtn && feedbackEl) {
+        copyBtn.addEventListener("click", async () => {
+          const email = copyBtn.getAttribute("data-email") || "hello@alii.lab";
+          let copied = false;
+
+          try {
+            if (navigator.clipboard && window.isSecureContext) {
+              await navigator.clipboard.writeText(email);
+              copied = true;
+            }
+          } catch {
+            copied = false;
+          }
+
+          if (!copied) {
+            const temp = document.createElement("textarea");
+            temp.value = email;
+            temp.setAttribute("readonly", "");
+            temp.style.position = "fixed";
+            temp.style.opacity = "0";
+            document.body.appendChild(temp);
+            temp.select();
+            try {
+              copied = document.execCommand("copy");
+            } catch {
+              copied = false;
+            }
+            document.body.removeChild(temp);
+          }
+
+          feedbackEl.textContent = copied
+            ? `已复制 ${email} 到剪贴板 / Copied to clipboard`
+            : `请手动复制邮箱：${email}`;
+
+          if (feedbackTimer) clearTimeout(feedbackTimer);
+          feedbackTimer = window.setTimeout(() => {
+            feedbackEl.textContent = "";
+          }, 3500);
+        });
+      }
+
+      /* ========================================================================
+         5. Boot from Initial URL Hash & Initial Lighting
+         ======================================================================== */
+      applyLightingAndParallax();
+      const initialOrder = parseHashOrder();
+      if (initialOrder.length > 0) {
+        initialOrder.forEach((id) => {
+          openPanel(id, { updateHistory: false, immediate: true });
+        });
+        replaceHistoryOrder();
+      } else {
+        replaceHistoryOrder();
+      }
+    })();
+  </script>
 </body>
 </html>
